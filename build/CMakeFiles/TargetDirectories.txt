@@ -1,0 +1,3 @@
+C:/Users/click it/Downloads/NeonDistrict_Cyberpunk_Platformer_UCRT64_SFML3/NeonDistrict/build/CMakeFiles/NeonDistrict.dir
+C:/Users/click it/Downloads/NeonDistrict_Cyberpunk_Platformer_UCRT64_SFML3/NeonDistrict/build/CMakeFiles/edit_cache.dir
+C:/Users/click it/Downloads/NeonDistrict_Cyberpunk_Platformer_UCRT64_SFML3/NeonDistrict/build/CMakeFiles/rebuild_cache.dir
