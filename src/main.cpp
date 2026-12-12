@@ -257,13 +257,14 @@ void drawHud(sf::RenderWindow& window, int score, int level, int lives, int bonu
 }
 
 void resetGame(Player& player, std::vector<Obstacle>& obstacles,
-               std::vector<Orb>& orbs, float& elapsed, float& spawnTimer,
-               int& lives, int& bonus, bool& gameOver)
+               std::vector<Orb>& orbs, float& elapsed, float& worldDistance,
+               float& spawnTimer, int& lives, int& bonus, bool& gameOver)
 {
     player = Player();
     obstacles.clear();
     orbs.clear();
     elapsed = 0.0f;
+    worldDistance = 0.0f;
     spawnTimer = 0.0f;
     lives = 3;
     bonus = 0;
@@ -307,8 +308,8 @@ int main()
                 if (gameOver && (key->code == sf::Keyboard::Key::R ||
                                  key->code == sf::Keyboard::Key::Space))
                 {
-                    resetGame(player, obstacles, orbs, elapsed, spawnTimer,
-                              lives, bonus, gameOver);
+                    resetGame(player, obstacles, orbs, elapsed, worldDistance,
+                              spawnTimer, lives, bonus, gameOver);
                     orbTimer = 2.5f;
                 }
             }
