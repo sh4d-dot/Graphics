@@ -14,6 +14,8 @@ Stay alive, jump over the neon barriers, and collect energy orbs. The run contin
 
 - A sci-fi player character built from simple SFML shapes.
 - Obstacles continuously spawn and move toward the player.
+- The city skyline scrolls in parallax layers, while road markings rush past beneath the player.
+- The environment and running animation accelerate as the player reaches higher levels.
 - Three lives. Hitting an obstacle costs one life.
 - Collect glowing energy orbs for bonus points.
 - Earn bonus points by passing obstacles.
