@@ -1,347 +1,478 @@
-// NEON DISTRICT - beginner-friendly 2D cyberpunk platform game
-// C++17 + SFML 3.1. No external images or fonts are required.
+// NEON DISTRICT - Endless Cyberpunk Runner
+// C++17 + SFML 3.1. Beginner-friendly: everything is drawn with simple shapes.
+// No external images, fonts, or sound files are required.
+
 #include <SFML/Graphics.hpp>
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
-#include <iostream>
 #include <string>
 #include <vector>
 
 const unsigned int WINDOW_WIDTH = 1280;
 const unsigned int WINDOW_HEIGHT = 720;
-const float WORLD_WIDTH = 4200.0f;
-const float FLOOR_Y = 610.0f;
-const float GRAVITY = 1500.0f;
+const float GROUND_Y = 590.0f;
+const float GRAVITY = 1700.0f;
 
-const sf::Color NEON_CYAN(0, 235, 255);
-const sf::Color NEON_PINK(255, 45, 150);
-const sf::Color NEON_PURPLE(170, 80, 255);
-
-struct Platform
-{
-    sf::RectangleShape shape;
-};
+const sf::Color CYAN(0, 235, 255);
+const sf::Color PINK(255, 45, 150);
+const sf::Color PURPLE(165, 75, 255);
+const sf::Color DARK(8, 9, 28);
 
 struct Player
 {
-    sf::RectangleShape body;
+    sf::Vector2f position{170.0f, GROUND_Y - 76.0f};
     sf::Vector2f velocity{0.0f, 0.0f};
-    bool onGround = false;
-    bool facingRight = true;
-    int energy = 3;
+    bool onGround = true;
 };
 
-struct Collectible
+struct Obstacle
+{
+    sf::RectangleShape body;
+    bool passed = false;
+};
+
+struct Orb
 {
     sf::CircleShape shape;
     bool collected = false;
 };
 
-void makeRectangle(sf::RenderWindow& window, sf::Vector2f position,
-                   sf::Vector2f size, sf::Color color)
+void drawRect(sf::RenderWindow& window, sf::Vector2f position,
+              sf::Vector2f size, sf::Color color)
 {
-    sf::RectangleShape rectangle(size);
-    rectangle.setPosition(position);
-    rectangle.setFillColor(color);
-    window.draw(rectangle);
+    sf::RectangleShape shape(size);
+    shape.setPosition(position);
+    shape.setFillColor(color);
+    window.draw(shape);
 }
 
-bool overlaps(const sf::FloatRect& first, const sf::FloatRect& second)
+bool isTouching(const sf::FloatRect& first, const sf::FloatRect& second)
 {
     return first.findIntersection(second).has_value();
 }
 
-void createPlatforms(std::vector<Platform>& platforms)
+// Draw a number using seven-segment digits. This avoids needing a font file.
+void drawNumber(sf::RenderWindow& window, int number, sf::Vector2f position,
+                float scale, sf::Color color)
 {
-    const float platformData[][3] = {
-        {0, FLOOR_Y, 850},
-        {950, FLOOR_Y, 650},
-        {1680, FLOOR_Y, 720},
-        {2480, FLOOR_Y, 650},
-        {3210, FLOOR_Y, 990},
-        {300, 500, 180},
-        {570, 420, 170},
-        {1080, 500, 190},
-        {1350, 420, 180},
-        {1810, 500, 190},
-        {2110, 420, 190},
-        {2600, 500, 180},
-        {2860, 420, 180},
-        {3370, 500, 190},
-        {3660, 420, 190}
+    const int segments[10][7] = {
+        {1,1,1,1,1,1,0}, {0,1,1,0,0,0,0}, {1,1,0,1,1,0,1},
+        {1,1,1,1,0,0,1}, {0,1,1,0,0,1,1}, {1,0,1,1,0,1,1},
+        {1,0,1,1,1,1,1}, {1,1,1,0,0,0,0}, {1,1,1,1,1,1,1},
+        {1,1,1,1,0,1,1}
     };
 
-    for (const auto& item : platformData)
+    std::string text = std::to_string(std::max(0, number));
+    float digitX = position.x;
+
+    for (char character : text)
     {
-        Platform platform;
-        platform.shape.setSize({item[2], 24.0f});
-        platform.shape.setPosition({item[0], item[1]});
-        platform.shape.setFillColor(sf::Color(20, 24, 48));
-        platform.shape.setOutlineThickness(2.0f);
-        platform.shape.setOutlineColor(NEON_CYAN);
-        platforms.push_back(platform);
-    }
-}
+        int digit = character - '0';
+        float w = 16.0f * scale;
+        float h = 28.0f * scale;
+        float t = 4.0f * scale;
 
-void createCollectibles(std::vector<Collectible>& items)
-{
-    const float positions[][2] = {
-        {380, 455}, {650, 375}, {1150, 455}, {1420, 375},
-        {1880, 455}, {2180, 375}, {2670, 455}, {2930, 375},
-        {3440, 455}, {3730, 375}
-    };
+        // Top, upper-right, lower-right, bottom, lower-left, upper-left, middle.
+        sf::Vector2f locations[7] = {
+            {digitX + t, position.y},
+            {digitX + w - t, position.y + t},
+            {digitX + w - t, position.y + h / 2.0f},
+            {digitX + t, position.y + h - t},
+            {digitX, position.y + h / 2.0f},
+            {digitX, position.y + t},
+            {digitX + t, position.y + h / 2.0f - t / 2.0f}
+        };
+        sf::Vector2f sizes[7] = {
+            {w - 2*t, t}, {t, h/2 - t}, {t, h/2 - t},
+            {w - 2*t, t}, {t, h/2 - t}, {t, h/2 - t},
+            {w - 2*t, t}
+        };
 
-    for (const auto& point : positions)
-    {
-        Collectible item;
-        item.shape.setRadius(11.0f);
-        item.shape.setOrigin({11.0f, 11.0f});
-        item.shape.setPosition({point[0], point[1]});
-        item.shape.setFillColor(sf::Color(255, 220, 70));
-        item.shape.setOutlineThickness(3.0f);
-        item.shape.setOutlineColor(NEON_PINK);
-        items.push_back(item);
-    }
-}
-
-void drawCity(sf::RenderWindow& window, float cameraX)
-{
-    // Night sky.
-    window.clear(sf::Color(7, 7, 24));
-
-    // Distant buildings move more slowly to create a parallax effect.
-    for (int i = 0; i < 30; ++i)
-    {
-        const float x = i * 180.0f - cameraX * 0.35f;
-        const float height = 180.0f + static_cast<float>((i * 67) % 190);
-        makeRectangle(window, {x, FLOOR_Y - height}, {135.0f, height}, sf::Color(19, 17, 48));
-        makeRectangle(window, {x, FLOOR_Y - height}, {135.0f, 4.0f}, NEON_PURPLE);
-
-    }
-
-    // A few large signs and glowing skyline strips.
-    for (int i = 0; i < 12; ++i)
-    {
-        const float x = i * 370.0f - cameraX * 0.65f;
-        makeRectangle(window, {x, 270.0f}, {150.0f, 8.0f}, (i % 2 == 0) ? NEON_PINK : NEON_CYAN);
-        makeRectangle(window, {x + 18.0f, 290.0f}, {110.0f, 4.0f}, NEON_PURPLE);
-    }
-
-    // Small stars.
-    for (int i = 0; i < 90; ++i)
-    {
-        const float x = static_cast<float>((i * 137) % 1280);
-        const float y = static_cast<float>((i * 71) % 300);
-        sf::CircleShape star(1.5f);
-        star.setPosition({x, y});
-        star.setFillColor(sf::Color(190, 210, 255));
-        window.draw(star);
-    }
-}
-
-void drawRain(sf::RenderWindow& window, float cameraX, float elapsed)
-{
-    for (int i = 0; i < 115; ++i)
-    {
-        const float x = static_cast<float>((i * 97) % 1280);
-        const float y = std::fmod(static_cast<float>(i * 83) + elapsed * (350.0f + (i % 5) * 35.0f), 720.0f);
-        sf::RectangleShape drop({1.5f, 13.0f});
-        drop.setPosition({x, y});
-        drop.setRotation(sf::degrees(-12.0f));
-        drop.setFillColor(sf::Color(100, 190, 255, 100));
-        window.draw(drop);
-    }
-    (void)cameraX;
-}
-
-void updatePlayer(Player& player, const std::vector<Platform>& platforms, float dt)
-{
-    const float moveSpeed = 330.0f;
-    player.velocity.x = 0.0f;
-
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A) ||
-        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left))
-    {
-        player.velocity.x = -moveSpeed;
-        player.facingRight = false;
-    }
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D) ||
-        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right))
-    {
-        player.velocity.x = moveSpeed;
-        player.facingRight = true;
-    }
-
-    // Jump only when standing on a platform.
-    if ((sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space) ||
-         sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W) ||
-         sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)) && player.onGround)
-    {
-        player.velocity.y = -650.0f;
-        player.onGround = false;
-    }
-
-    player.velocity.y += GRAVITY * dt;
-    const sf::Vector2f oldPosition = player.body.getPosition();
-    player.body.move({player.velocity.x * dt, 0.0f});
-
-    // Keep the player inside the level.
-    if (player.body.getPosition().x < 0.0f) player.body.setPosition({0.0f, player.body.getPosition().y});
-    if (player.body.getPosition().x + player.body.getSize().x > WORLD_WIDTH)
-        player.body.setPosition({WORLD_WIDTH - player.body.getSize().x, player.body.getPosition().y});
-
-    // Vertical movement and simple platform landing collision.
-    player.body.move({0.0f, player.velocity.y * dt});
-    player.onGround = false;
-
-    for (const Platform& platform : platforms)
-    {
-        const sf::FloatRect playerBounds = player.body.getGlobalBounds();
-        const sf::FloatRect platformBounds = platform.shape.getGlobalBounds();
-        if (overlaps(playerBounds, platformBounds) && player.velocity.y >= 0.0f &&
-            oldPosition.y + player.body.getSize().y <= platform.shape.getPosition().y + 8.0f)
+        for (int i = 0; i < 7; ++i)
         {
-            player.body.setPosition({player.body.getPosition().x,
-                                     platform.shape.getPosition().y - player.body.getSize().y});
-            player.velocity.y = 0.0f;
-            player.onGround = true;
+            if (segments[digit][i])
+                drawRect(window, locations[i], sizes[i], color);
+        }
+        digitX += 23.0f * scale;
+    }
+}
+
+void drawBackground(sf::RenderWindow& window, float elapsed)
+{
+    window.clear(DARK);
+
+    // Distant skyline with glowing roof lines.
+    for (int i = 0; i < 16; ++i)
+    {
+        float x = static_cast<float>(i * 100);
+        float height = 130.0f + static_cast<float>((i * 53) % 180);
+        drawRect(window, {x, GROUND_Y - height}, {76.0f, height},
+                 sf::Color(19, 18, 49));
+        drawRect(window, {x, GROUND_Y - height}, {76.0f, 3.0f},
+                 (i % 2 == 0) ? PURPLE : CYAN);
+
+        for (int row = 0; row < 4; ++row)
+        {
+            for (int column = 0; column < 2; ++column)
+            {
+                float wx = x + 13.0f + column * 30.0f;
+                float wy = GROUND_Y - height + 25.0f + row * 29.0f;
+                if (wy < GROUND_Y - 12.0f)
+                    drawRect(window, {wx, wy}, {9.0f, 13.0f},
+                             sf::Color(40, 100, 135, 150));
+            }
         }
     }
 
-    // Falling off the level resets the player to the start.
-    if (player.body.getPosition().y > 900.0f)
+    // Rain streaks.
+    for (int i = 0; i < 100; ++i)
     {
-        player.body.setPosition({80.0f, 480.0f});
-        player.velocity = {0.0f, 0.0f};
-        if (player.energy > 0) --player.energy;
+        float x = static_cast<float>((i * 137) % WINDOW_WIDTH);
+        float y = static_cast<float>((i * 79) % WINDOW_HEIGHT)
+                  + elapsed * (260.0f + (i % 4) * 35.0f);
+        while (y > WINDOW_HEIGHT) y -= WINDOW_HEIGHT;
+        sf::RectangleShape rain({1.5f, 12.0f});
+        rain.setPosition({x, y});
+        rain.setRotation(sf::degrees(-12.0f));
+        rain.setFillColor(sf::Color(100, 190, 255, 90));
+        window.draw(rain);
     }
+
+    // Ground and its neon edge.
+    drawRect(window, {0.0f, GROUND_Y}, {1280.0f, 130.0f},
+             sf::Color(15, 17, 39));
+    drawRect(window, {0.0f, GROUND_Y}, {1280.0f, 4.0f}, CYAN);
+    drawRect(window, {0.0f, GROUND_Y + 12.0f}, {1280.0f, 2.0f},
+             sf::Color(50, 65, 100));
 }
 
-void drawPlayer(sf::RenderWindow& window, const Player& player)
+void drawPlayer(sf::RenderWindow& window, const Player& player, float elapsed)
 {
-    const sf::Vector2f position = player.body.getPosition();
-    const sf::Vector2f size = player.body.getSize();
+    float x = player.position.x;
+    float y = player.position.y;
+    float bob = player.onGround ? 0.0f : 2.0f;
 
-    // Neon shadow and simple readable character made from shapes.
-    sf::RectangleShape glow({size.x + 12.0f, size.y + 12.0f});
-    glow.setPosition({position.x - 6.0f, position.y - 6.0f});
-    glow.setFillColor(sf::Color(0, 220, 255, 35));
+    // Soft glow behind the character.
+    sf::CircleShape glow(48.0f);
+    glow.setPosition({x - 10.0f, y - 5.0f});
+    glow.setFillColor(sf::Color(0, 220, 255, 22));
     window.draw(glow);
 
-    window.draw(player.body);
-    makeRectangle(window, {position.x + 7.0f, position.y + 9.0f}, {22.0f, 8.0f}, NEON_CYAN);
-    makeRectangle(window, {position.x + 8.0f, position.y + 29.0f}, {8.0f, 12.0f}, sf::Color(25, 25, 45));
-    makeRectangle(window, {position.x + 23.0f, position.y + 29.0f}, {8.0f, 12.0f}, sf::Color(25, 25, 45));
+    // Legs and boots.
+    drawRect(window, {x + 12.0f, y + 48.0f + bob}, {14.0f, 21.0f},
+             sf::Color(25, 30, 55));
+    drawRect(window, {x + 34.0f, y + 48.0f + bob}, {14.0f, 21.0f},
+             sf::Color(25, 30, 55));
+    drawRect(window, {x + 8.0f, y + 65.0f + bob}, {20.0f, 9.0f}, PINK);
+    drawRect(window, {x + 32.0f, y + 65.0f + bob}, {20.0f, 9.0f}, PINK);
+
+    // Armoured torso.
+    drawRect(window, {x + 7.0f, y + 25.0f}, {48.0f, 31.0f},
+             sf::Color(30, 42, 68));
+    drawRect(window, {x + 7.0f, y + 25.0f}, {48.0f, 3.0f}, CYAN);
+    drawRect(window, {x + 25.0f, y + 34.0f}, {13.0f, 13.0f}, PINK);
+    drawRect(window, {x + 10.0f, y + 39.0f}, {8.0f, 13.0f}, PURPLE);
+    drawRect(window, {x + 45.0f, y + 39.0f}, {8.0f, 13.0f}, PURPLE);
+
+    // Helmet, visor and antenna.
+    sf::CircleShape helmet(23.0f);
+    helmet.setPosition({x + 8.0f, y - 5.0f});
+    helmet.setFillColor(sf::Color(45, 55, 82));
+    helmet.setOutlineThickness(2.0f);
+    helmet.setOutlineColor(CYAN);
+    window.draw(helmet);
+    drawRect(window, {x + 30.0f, y + 10.0f}, {23.0f, 8.0f}, PINK);
+    drawRect(window, {x + 46.0f, y - 12.0f}, {3.0f, 13.0f}, CYAN);
+    sf::CircleShape antenna(4.0f);
+    antenna.setPosition({x + 43.5f, y - 18.0f});
+    antenna.setFillColor(PINK);
+    window.draw(antenna);
+
+    // Small animated energy pulse.
+    float pulse = 2.0f + (std::sin(elapsed * 8.0f) + 1.0f) * 2.0f;
+    sf::CircleShape reactor(pulse);
+    reactor.setOrigin({pulse, pulse});
+    reactor.setPosition({x + 31.5f, y + 40.5f});
+    reactor.setFillColor(sf::Color::White);
+    window.draw(reactor);
 }
 
-void drawHud(sf::RenderWindow& window, int energy, int collected)
+void addObstacle(std::vector<Obstacle>& obstacles, float x, int level)
 {
-    // A compact HUD made from shapes so no font file is needed.
-    makeRectangle(window, {20.0f, 20.0f}, {245.0f, 62.0f}, sf::Color(8, 10, 28, 220));
-    makeRectangle(window, {20.0f, 20.0f}, {245.0f, 3.0f}, NEON_CYAN);
+    Obstacle obstacle;
+    float height = (std::rand() % 2 == 0) ? 48.0f : 72.0f;
+    float width = 32.0f + static_cast<float>(std::rand() % 24);
+    obstacle.body.setSize({width, height});
+    obstacle.body.setPosition({x, GROUND_Y - height});
+    obstacle.body.setFillColor(sf::Color(40, 25, 62));
+    obstacle.body.setOutlineThickness(3.0f);
+    obstacle.body.setOutlineColor((level % 2 == 0) ? PURPLE : PINK);
+    obstacles.push_back(obstacle);
+}
+
+void addOrb(std::vector<Orb>& orbs, float x)
+{
+    Orb orb;
+    orb.shape.setRadius(10.0f);
+    orb.shape.setOrigin({10.0f, 10.0f});
+    orb.shape.setPosition({x, GROUND_Y - 105.0f});
+    orb.shape.setFillColor(sf::Color(255, 225, 70));
+    orb.shape.setOutlineThickness(3.0f);
+    orb.shape.setOutlineColor(PINK);
+    orbs.push_back(orb);
+}
+
+void drawHud(sf::RenderWindow& window, int score, int level, int lives, int bonus)
+{
+    drawRect(window, {20.0f, 18.0f}, {310.0f, 82.0f},
+             sf::Color(5, 8, 25, 225));
+    drawRect(window, {20.0f, 18.0f}, {310.0f, 3.0f}, CYAN);
+
+    drawRect(window, {38.0f, 36.0f}, {75.0f, 3.0f}, PURPLE);
+    drawNumber(window, score, {40.0f, 47.0f}, 1.0f, CYAN);
+
+    drawRect(window, {190.0f, 36.0f}, {70.0f, 3.0f}, PINK);
+    drawNumber(window, level, {195.0f, 47.0f}, 0.8f, PINK);
+
+    // Lives are shown as small glowing circles.
     for (int i = 0; i < 3; ++i)
     {
-        sf::CircleShape heart(8.0f);
-        heart.setPosition({35.0f + i * 25.0f, 38.0f});
-        heart.setFillColor(i < energy ? NEON_PINK : sf::Color(65, 55, 75));
-        window.draw(heart);
+        sf::CircleShape life(7.0f);
+        life.setPosition({285.0f + i * 12.0f, 48.0f});
+        life.setFillColor(i < lives ? PINK : sf::Color(65, 55, 75));
+        window.draw(life);
     }
-    for (int i = 0; i < 10; ++i)
-    {
-        makeRectangle(window, {125.0f + i * 12.0f, 42.0f}, {7.0f, 14.0f},
-                      i < collected ? sf::Color(255, 220, 70) : sf::Color(55, 55, 80));
-    }
+
+    // Orb bonus indicator.
+    drawRect(window, {20.0f, 111.0f}, {130.0f, 30.0f},
+             sf::Color(5, 8, 25, 210));
+    sf::CircleShape smallOrb(7.0f);
+    smallOrb.setPosition({32.0f, 119.0f});
+    smallOrb.setFillColor(sf::Color(255, 225, 70));
+    window.draw(smallOrb);
+    drawNumber(window, bonus, {55.0f, 117.0f}, 0.55f,
+               sf::Color(255, 225, 70));
+}
+
+void resetGame(Player& player, std::vector<Obstacle>& obstacles,
+               std::vector<Orb>& orbs, float& elapsed, float& spawnTimer,
+               int& lives, int& bonus, bool& gameOver)
+{
+    player = Player();
+    obstacles.clear();
+    orbs.clear();
+    elapsed = 0.0f;
+    spawnTimer = 0.0f;
+    lives = 3;
+    bonus = 0;
+    gameOver = false;
 }
 
 int main()
 {
-    sf::RenderWindow window(sf::VideoMode({WINDOW_WIDTH, WINDOW_HEIGHT}), "NEON DISTRICT - Cyberpunk Platformer");
+    sf::RenderWindow window(sf::VideoMode({WINDOW_WIDTH, WINDOW_HEIGHT}),
+                            "NEON DISTRICT - Endless Runner");
     window.setFramerateLimit(120);
 
-    sf::View camera(sf::FloatRect({0.0f, 0.0f}, {static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT)}));
-
     Player player;
-    player.body.setSize({38.0f, 48.0f});
-    player.body.setPosition({80.0f, 480.0f});
-    player.body.setFillColor(NEON_PINK);
-    player.body.setOutlineThickness(2.0f);
-    player.body.setOutlineColor(sf::Color::White);
-
-    std::vector<Platform> platforms;
-    std::vector<Collectible> collectibles;
-    createPlatforms(platforms);
-    createCollectibles(collectibles);
+    std::vector<Obstacle> obstacles;
+    std::vector<Orb> orbs;
 
     sf::Clock clock;
     float elapsed = 0.0f;
-    bool showHelp = true;
+    float spawnTimer = 0.0f;
+    float orbTimer = 2.5f;
+    int lives = 3;
+    int bonus = 0;
+    bool gameOver = false;
 
     while (window.isOpen())
     {
-        const float dt = std::min(clock.restart().asSeconds(), 0.033f);
-        elapsed += dt;
+        float dt = std::min(clock.restart().asSeconds(), 0.033f);
 
         while (const std::optional event = window.pollEvent())
         {
-            if (event->is<sf::Event::Closed>()) window.close();
+            if (event->is<sf::Event::Closed>())
+                window.close();
+
             if (const auto* key = event->getIf<sf::Event::KeyPressed>())
             {
-                if (key->code == sf::Keyboard::Key::Escape) window.close();
-                if (key->code == sf::Keyboard::Key::H) showHelp = !showHelp;
+                if (key->code == sf::Keyboard::Key::Escape)
+                    window.close();
+
+                if (gameOver && (key->code == sf::Keyboard::Key::R ||
+                                 key->code == sf::Keyboard::Key::Space))
+                {
+                    resetGame(player, obstacles, orbs, elapsed, spawnTimer,
+                              lives, bonus, gameOver);
+                    orbTimer = 2.5f;
+                }
             }
         }
 
-        updatePlayer(player, platforms, dt);
-
-        // Collect energy orbs by touching them.
-        for (Collectible& item : collectibles)
+        if (!gameOver)
         {
-            if (!item.collected && overlaps(player.body.getGlobalBounds(), item.shape.getGlobalBounds()))
-                item.collected = true;
+            elapsed += dt;
+            int level = 1 + static_cast<int>(elapsed / 15.0f);
+            float speed = std::min(390.0f + (level - 1) * 65.0f, 900.0f);
+            float spawnGap = std::max(0.78f, 1.45f - (level - 1) * 0.09f);
+
+            // Player movement and jumping.
+            if (player.onGround &&
+                (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space) ||
+                 sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W) ||
+                 sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)))
+            {
+                player.velocity.y = -690.0f;
+                player.onGround = false;
+            }
+
+            player.velocity.y += GRAVITY * dt;
+            player.position.y += player.velocity.y * dt;
+
+            if (player.position.y + 76.0f >= GROUND_Y)
+            {
+                player.position.y = GROUND_Y - 76.0f;
+                player.velocity.y = 0.0f;
+                player.onGround = true;
+            }
+
+            // Keep creating obstacles as the run continues.
+            spawnTimer += dt;
+            if (spawnTimer >= spawnGap)
+            {
+                spawnTimer = 0.0f;
+                addObstacle(obstacles, WINDOW_WIDTH + 30.0f, level);
+            }
+
+            // Energy orbs appear regularly above the ground.
+            orbTimer -= dt;
+            if (orbTimer <= 0.0f)
+            {
+                addOrb(orbs, WINDOW_WIDTH + 30.0f);
+                orbTimer = 3.0f + static_cast<float>(std::rand() % 200) / 100.0f;
+            }
+
+            // Move obstacles, detect collisions, and award points for passing them.
+            sf::FloatRect playerBounds({player.position.x + 7.0f, player.position.y + 5.0f},
+                                       {48.0f, 68.0f});
+
+            for (Obstacle& obstacle : obstacles)
+            {
+                obstacle.body.move({-speed * dt, 0.0f});
+
+                if (!obstacle.passed &&
+                    obstacle.body.getPosition().x + obstacle.body.getSize().x < player.position.x)
+                {
+                    obstacle.passed = true;
+                    bonus += 25 * level;
+                }
+
+                if (isTouching(playerBounds, obstacle.body.getGlobalBounds()))
+                {
+                    obstacle.body.setPosition({-200.0f, -200.0f});
+                    --lives;
+                    if (lives <= 0)
+                        gameOver = true;
+                }
+            }
+
+            // Move and collect the glowing orbs.
+            for (Orb& orb : orbs)
+            {
+                orb.shape.move({-speed * dt, 0.0f});
+                if (!orb.collected &&
+                    isTouching(playerBounds, orb.shape.getGlobalBounds()))
+                {
+                    orb.collected = true;
+                    bonus += 100 * level;
+                }
+            }
+
+            // Remove objects after they leave the screen.
+            obstacles.erase(
+                std::remove_if(obstacles.begin(), obstacles.end(),
+                    [](const Obstacle& item)
+                    {
+                        return item.body.getPosition().x + item.body.getSize().x < -20.0f ||
+                               item.body.getPosition().y < 0.0f;
+                    }),
+                obstacles.end());
+
+            orbs.erase(
+                std::remove_if(orbs.begin(), orbs.end(),
+                    [](const Orb& item)
+                    {
+                        return item.collected || item.shape.getPosition().x < -30.0f;
+                    }),
+                orbs.end());
         }
 
-        const float playerCenter = player.body.getPosition().x + player.body.getSize().x / 2.0f;
-        const float cameraX = std::clamp(playerCenter, WINDOW_WIDTH / 2.0f, WORLD_WIDTH - WINDOW_WIDTH / 2.0f);
-        camera.setCenter({cameraX, WINDOW_HEIGHT / 2.0f});
-        window.setView(camera);
+        int level = 1 + static_cast<int>(elapsed / 15.0f);
+        int score = static_cast<int>(elapsed * 10.0f) + bonus;
 
-        drawCity(window, cameraX);
-        drawRain(window, cameraX, elapsed);
+        drawBackground(window, elapsed);
 
-        for (const Platform& platform : platforms) window.draw(platform.shape);
-        for (const Collectible& item : collectibles)
+        // Draw the floor's repeating neon warning marks.
+        for (int i = 0; i < 20; ++i)
         {
-            if (!item.collected)
+            float x = static_cast<float>(i * 85) - std::fmod(elapsed * 120.0f, 85.0f);
+            drawRect(window, {x, GROUND_Y + 22.0f}, {35.0f, 3.0f},
+                     sf::Color(45, 70, 105));
+        }
+
+        for (const Obstacle& obstacle : obstacles)
+        {
+            window.draw(obstacle.body);
+            // Bright top edge makes the hazard easy to see.
+            drawRect(window, {obstacle.body.getPosition().x,
+                              obstacle.body.getPosition().y},
+                     {obstacle.body.getSize().x, 5.0f}, CYAN);
+        }
+
+        for (const Orb& orb : orbs)
+        {
+            if (!orb.collected)
             {
                 sf::CircleShape glow(18.0f);
                 glow.setOrigin({18.0f, 18.0f});
-                glow.setPosition(item.shape.getPosition());
-                glow.setFillColor(sf::Color(255, 210, 60, 35));
+                glow.setPosition(orb.shape.getPosition());
+                glow.setFillColor(sf::Color(255, 220, 60, 35));
                 window.draw(glow);
-                window.draw(item.shape);
+                window.draw(orb.shape);
             }
         }
-        drawPlayer(window, player);
 
-        // Draw the HUD in screen coordinates so it stays in place while the camera moves.
-        window.setView(window.getDefaultView());
-        const int collectedCount = static_cast<int>(std::count_if(collectibles.begin(), collectibles.end(),
-            [](const Collectible& item) { return item.collected; }));
-        drawHud(window, player.energy, collectedCount);
+        drawPlayer(window, player, elapsed);
+        drawHud(window, score, level, lives, bonus);
 
-        if (showHelp)
+        // Level-up banner: a small visual pulse at each new level.
+        if (!gameOver && elapsed > 0.0f &&
+            elapsed - static_cast<int>(elapsed / 15.0f) * 15.0f < 1.2f)
         {
-            makeRectangle(window, {20.0f, 96.0f}, {390.0f, 58.0f}, sf::Color(8, 10, 28, 220));
-            makeRectangle(window, {20.0f, 96.0f}, {3.0f, 58.0f}, NEON_PINK);
-            // Keyboard hints are represented by simple keycap shapes.
-            const float keyX[] = {35, 82, 129, 195, 242};
-            for (float x : keyX) makeRectangle(window, {x, 112.0f}, {34.0f, 26.0f}, sf::Color(35, 35, 65));
-            makeRectangle(window, {43.0f, 120.0f}, {18.0f, 3.0f}, NEON_CYAN); // A
-            makeRectangle(window, {90.0f, 120.0f}, {18.0f, 3.0f}, NEON_CYAN); // D
-            makeRectangle(window, {137.0f, 120.0f}, {18.0f, 3.0f}, NEON_CYAN); // SPACE
-            makeRectangle(window, {203.0f, 120.0f}, {18.0f, 3.0f}, NEON_CYAN); // H
-            makeRectangle(window, {250.0f, 120.0f}, {18.0f, 3.0f}, NEON_CYAN); // ESC
+            drawRect(window, {WINDOW_WIDTH - 180.0f, 28.0f},
+                     {150.0f, 42.0f}, sf::Color(15, 12, 40, 220));
+            drawNumber(window, level, {WINDOW_WIDTH - 145.0f, 35.0f},
+                       0.8f, PINK);
+        }
+
+        if (gameOver)
+        {
+            drawRect(window, {0.0f, 0.0f},
+                     {static_cast<float>(WINDOW_WIDTH), static_cast<float>(WINDOW_HEIGHT)},
+                     sf::Color(4, 5, 20, 190));
+            drawRect(window, {350.0f, 220.0f}, {580.0f, 270.0f},
+                     sf::Color(12, 14, 38));
+            drawRect(window, {350.0f, 220.0f}, {580.0f, 4.0f}, PINK);
+            drawRect(window, {350.0f, 486.0f}, {580.0f, 4.0f}, CYAN);
+
+            // Text-free game-over screen, built from neon bars and digits.
+            drawRect(window, {485.0f, 275.0f}, {310.0f, 7.0f}, PINK);
+            drawRect(window, {510.0f, 300.0f}, {260.0f, 7.0f}, PINK);
+            drawNumber(window, score, {550.0f, 355.0f}, 2.0f, CYAN);
+            drawRect(window, {475.0f, 435.0f}, {330.0f, 5.0f}, PURPLE);
+            drawRect(window, {520.0f, 455.0f}, {240.0f, 5.0f}, CYAN);
+            drawRect(window, {600.0f, 510.0f}, {80.0f, 5.0f}, PINK);
         }
 
         window.display();
