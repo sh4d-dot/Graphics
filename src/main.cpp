@@ -4,6 +4,7 @@
 
 #include <SFML/Graphics.hpp>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -97,14 +98,14 @@ void drawNumber(sf::RenderWindow& window, int number, sf::Vector2f position,
     }
 }
 
-void drawBackground(sf::RenderWindow& window, float elapsed)
+void drawBackground(sf::RenderWindow& window, float elapsed, float worldDistance)
 {
     window.clear(DARK);
 
     // Distant skyline with glowing roof lines.
     for (int i = 0; i < 16; ++i)
     {
-        float x = static_cast<float>(i * 100);
+        float x = static_cast<float>(i * 100) - std::fmod(worldDistance * 0.12f, 100.0f);
         float height = 130.0f + static_cast<float>((i * 53) % 180);
         drawRect(window, {x, GROUND_Y - height}, {76.0f, height},
                  sf::Color(19, 18, 49));
@@ -146,11 +147,12 @@ void drawBackground(sf::RenderWindow& window, float elapsed)
              sf::Color(50, 65, 100));
 }
 
-void drawPlayer(sf::RenderWindow& window, const Player& player, float elapsed)
+void drawPlayer(sf::RenderWindow& window, const Player& player, float elapsed, float speed)
 {
     float x = player.position.x;
     float y = player.position.y;
-    float bob = player.onGround ? 0.0f : 2.0f;
+    float runSwing = player.onGround ? std::sin(elapsed * (7.0f + speed / 100.0f)) * 6.0f : 0.0f;
+    float bob = player.onGround ? std::abs(std::sin(elapsed * (7.0f + speed / 100.0f))) * 2.0f : 2.0f;
 
     // Soft glow behind the character.
     sf::CircleShape glow(48.0f);
@@ -159,12 +161,12 @@ void drawPlayer(sf::RenderWindow& window, const Player& player, float elapsed)
     window.draw(glow);
 
     // Legs and boots.
-    drawRect(window, {x + 12.0f, y + 48.0f + bob}, {14.0f, 21.0f},
+    drawRect(window, {x + 12.0f - runSwing, y + 48.0f + bob}, {14.0f, 21.0f},
              sf::Color(25, 30, 55));
-    drawRect(window, {x + 34.0f, y + 48.0f + bob}, {14.0f, 21.0f},
+    drawRect(window, {x + 34.0f + runSwing, y + 48.0f + bob}, {14.0f, 21.0f},
              sf::Color(25, 30, 55));
-    drawRect(window, {x + 8.0f, y + 65.0f + bob}, {20.0f, 9.0f}, PINK);
-    drawRect(window, {x + 32.0f, y + 65.0f + bob}, {20.0f, 9.0f}, PINK);
+    drawRect(window, {x + 8.0f - runSwing, y + 65.0f + bob}, {20.0f, 9.0f}, PINK);
+    drawRect(window, {x + 32.0f + runSwing, y + 65.0f + bob}, {20.0f, 9.0f}, PINK);
 
     // Armoured torso.
     drawRect(window, {x + 7.0f, y + 25.0f}, {48.0f, 31.0f},
@@ -280,6 +282,8 @@ int main()
 
     sf::Clock clock;
     float elapsed = 0.0f;
+    float worldDistance = 0.0f;
+    float currentSpeed = 390.0f;
     float spawnTimer = 0.0f;
     float orbTimer = 2.5f;
     int lives = 3;
@@ -314,7 +318,9 @@ int main()
         {
             elapsed += dt;
             int level = 1 + static_cast<int>(elapsed / 15.0f);
-            float speed = std::min(390.0f + (level - 1) * 65.0f, 900.0f);
+            float speed = std::min(390.0f + (level - 1) * 65.0f, 1100.0f);
+            currentSpeed = speed;
+            worldDistance += speed * dt;
             float spawnGap = std::max(0.78f, 1.45f - (level - 1) * 0.09f);
 
             // Player movement and jumping.
@@ -411,12 +417,12 @@ int main()
         int level = 1 + static_cast<int>(elapsed / 15.0f);
         int score = static_cast<int>(elapsed * 10.0f) + bonus;
 
-        drawBackground(window, elapsed);
+        drawBackground(window, elapsed, worldDistance);
 
         // Draw the floor's repeating neon warning marks.
         for (int i = 0; i < 20; ++i)
         {
-            float x = static_cast<float>(i * 85) - std::fmod(elapsed * 120.0f, 85.0f);
+            float x = static_cast<float>(i * 85) - std::fmod(worldDistance, 85.0f);
             drawRect(window, {x, GROUND_Y + 22.0f}, {35.0f, 3.0f},
                      sf::Color(45, 70, 105));
         }
@@ -443,7 +449,7 @@ int main()
             }
         }
 
-        drawPlayer(window, player, elapsed);
+        drawPlayer(window, player, elapsed, currentSpeed);
         drawHud(window, score, level, lives, bonus);
 
         // Level-up banner: a small visual pulse at each new level.
