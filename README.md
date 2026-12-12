@@ -1,17 +1,27 @@
-# NEON DISTRICT - Cyberpunk Platformer
+# NEON DISTRICT - Endless Cyberpunk Runner
 
-A small 2D side-scrolling platform game made with C++17 and SFML 3.1. It uses simple shapes, so it does not need downloaded sprites, sound files, or fonts.
+A beginner-friendly 2D endless runner made with C++17 and SFML 3.1. The game is drawn with simple shapes, so no external images, fonts, or sound files are required.
 
-## Features
+## How to play
 
-- Move left and right with A/D or the arrow keys.
-- Jump with Space, W, or Up Arrow.
-- Land on rooftops and floating platforms.
-- A camera follows the player through a multi-screen level.
-- Collect glowing energy orbs.
-- Three energy points; falling off the level costs one and returns you to the start.
-- Neon city skyline, rain, parallax buildings, and a small HUD.
-- Press H to hide/show the on-screen control hints. Press Esc to quit.
+- **Space / W / Up Arrow:** Jump.
+- **R or Space:** Restart after game over.
+- **Esc:** Quit.
+
+Stay alive, jump over the neon barriers, and collect energy orbs. The run continues until you lose all three lives.
+
+## Game features
+
+- A sci-fi player character built from simple SFML shapes.
+- Obstacles continuously spawn and move toward the player.
+- Three lives. Hitting an obstacle costs one life.
+- Collect glowing energy orbs for bonus points.
+- Earn bonus points by passing obstacles.
+- The score increases while you survive.
+- A new level begins every 15 seconds.
+- Each level increases obstacle speed and spawn frequency, up to a speed limit.
+- Neon city skyline, animated rain, glowing ground, and a custom shape-based HUD.
+- Restart the run without closing the program.
 
 ## Requirements (Windows / MSYS2 UCRT64)
 
@@ -21,7 +31,7 @@ Install the required packages from the **MSYS2 UCRT64** terminal:
 pacman -S --needed mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-sfml mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-gdb
 ```
 
-Do not mix the `mingw64` and `ucrt64` environments. This project is configured for `C:\msys64\ucrt64`.
+Do not mix the `mingw64` and `ucrt64` environments. This project is configured for `C:\\msys64\\ucrt64`.
 
 ## Build and run from VS Code PowerShell
 
@@ -30,8 +40,8 @@ Open the folder that contains this `CMakeLists.txt`. Then run:
 ```powershell
 cmake -S . -B build -G Ninja -DCMAKE_MAKE_PROGRAM=C:/msys64/ucrt64/bin/ninja.exe -DCMAKE_C_COMPILER=C:/msys64/ucrt64/bin/gcc.exe -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe -DCMAKE_PREFIX_PATH=C:/msys64/ucrt64
 cmake --build build
-$env:PATH = "C:\msys64\ucrt64\bin;" + $env:PATH
-.\build\NeonDistrict.exe
+$env:PATH = "C:\\msys64\\ucrt64\\bin;" + $env:PATH
+.\\build\\NeonDistrict.exe
 ```
 
 If you change compilers or generator after configuring, delete the `build` folder and run the configure command again.
@@ -40,6 +50,14 @@ If you change compilers or generator after configuring, delete the `build` folde
 
 The `.vscode` folder includes UCRT64 IntelliSense settings, a GDB launch configuration, and a build task. After the first successful configure, use **Ctrl+Shift+B** to build and **F5** to build and launch with the debugger.
 
-## Notes
+## Code notes
 
-This is a beginner-friendly first playable version. The player is drawn from rectangles rather than an animated sprite sheet. Collision is intentionally kept simple and uses axis-aligned rectangles.
+The game logic is kept in one source file to make it easier to follow for a beginner. The main parts are separated into small functions:
+
+- `drawBackground`: draws the city, rain, and ground.
+- `drawPlayer`: draws the sci-fi character from shapes.
+- `addObstacle` and `addOrb`: create objects during the run.
+- `drawHud`: displays score, level, lives, and bonus points.
+- `resetGame`: resets the game after a game over.
+
+The player uses a simple vertical velocity and gravity calculation. Obstacle collisions use SFML's rectangle intersection check. The seven-segment number display is also drawn from rectangles, so the project does not need a font asset.
